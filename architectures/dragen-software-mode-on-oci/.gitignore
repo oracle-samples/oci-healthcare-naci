@@ -1,0 +1,12 @@
+.local-demo/
+.DS_Store
+__pycache__/
+*.pyc
+dist/
+*.tfvars
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log

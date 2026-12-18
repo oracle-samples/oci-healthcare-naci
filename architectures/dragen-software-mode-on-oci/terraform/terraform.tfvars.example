@@ -1,0 +1,61 @@
+# Placeholders for local review. Replace them in a separate, ignored .tfvars file.
+region              = "us-ashburn-1"
+compartment_ocid    = "ocid1.compartment.oc1..example"
+availability_domain = "abcd:US-ASHBURN-AD-1"
+subnet_ocid         = "ocid1.subnet.oc1.iad.example"
+# Optional override. A compatible Oracle Linux 8.10 platform image is selected when blank.
+# image_ocid = "ocid1.image.oc1.iad.example"
+
+# For a new private network, omit subnet_ocid and approved_https_cidrs.
+# network_mode        = "create"
+# vcn_cidr            = "10.90.0.0/16"
+# private_subnet_cidr = "10.90.1.0/24"
+# bastion_client_cidrs = ["203.0.113.12/32"]
+
+# Bootstrap IAM is configured in your tenancy before Apply. The default
+# matches a dynamic group scoped to a dedicated workload compartment.
+# bootstrap_identity_mode = "compartment"
+# For a group that requires a defined tag, use the exact existing tag:
+# bootstrap_identity_mode = "tag"
+# bootstrap_tag_namespace = "GenomicsWorkload"
+# bootstrap_tag_key       = "Instance"
+# bootstrap_tag_value     = "dragen-portal"
+
+# Optional Bastion SSH recovery path. The SSH public key is required when
+# enabled. Use the private endpoint /32 of an existing Bastion, or omit it
+# when network_mode is create and the stack provisions its own Bastion.
+# enable_bastion_ssh      = true
+# bastion_ssh_source_cidr = "10.50.0.10/32"
+# operator_ssh_public_key = "ssh-ed25519 <your-public-key> operator"
+
+portal_hostname      = "dragen.example.com"
+approved_https_cidrs = ["10.50.0.0/24"]
+acme_email           = "operator@example.com"
+dns_compartment_ocid = "ocid1.compartment.oc1..exampledns"
+# Optional. Use an unoccupied A record in this OCI private DNS zone to create it during Apply.
+# private_dns_zone_ocid = "ocid1.dns-zone.oc1.iad.example"
+
+object_storage_namespace = "examplenamespace"
+artifact_bucket           = "dragen-artifacts"
+results_bucket            = "dragen-results"
+vault_secret_ocid         = "ocid1.vaultsecret.oc1.iad.example"
+
+artifact_manifest_json = <<JSON
+{
+  "portal": {"object": "portal.tar.gz", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "dragen_rpm": {"object": "dragen-4.6.2-el8.x86_64.rpm", "sha256": "5cd621b54847a71b5263df42c621a9fe9134a9d35fc46c615a5fb6584abf7174"},
+  "reports_rpm": {"object": "dragen-reports-4.5.4.x86_64.rpm", "sha256": "2468cb21a1ae5a179ca6e2415995ffc9657b2503cd0eb5fb380bdd509c70ac64"},
+  "caddy": {"object": "bin/caddy-linux-amd64", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "lego": {"object": "bin/lego-linux-amd64", "sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
+}
+JSON
+
+# Both FASTQs and the prebuilt hg38 reference archive are pinned to the
+# validated NIST/Illumina SHA-256 values in main.tf.
+data_source  = "object"
+input_bucket = "dragen-input"
+input_prefix = "hg002-35x"
+
+# For existing File Storage instead:
+# data_source = "fss"
+# fss_export  = "fss.example.com:/hg002-35x"

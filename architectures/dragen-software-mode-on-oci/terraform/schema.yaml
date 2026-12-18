@@ -1,0 +1,418 @@
+title: DRAGEN Software-Mode on OCI
+description: Deploy a private OCI environment to test Illumina DRAGEN software mode with the 35× HG002 germline workflow. Customize compute, networking, and storage, then start a test run and view its reports in the included browser interface.
+schemaVersion: "1.1.0"
+version: "0.2.1"
+locale: en
+
+variableGroups:
+  - title: OCI placement
+    variables:
+      - region
+      - compartment_ocid
+      - availability_domain
+      - shape
+      - image_ocid
+      - ocpus
+      - memory_gb
+      - work_volume_size_gb
+      - work_volume_vpus_per_gb
+  - title: Bootstrap IAM
+    variables:
+      - bootstrap_identity_mode
+      - bootstrap_tag_namespace
+      - bootstrap_tag_key
+      - bootstrap_tag_value
+  - title: Network setup
+    variables:
+      - network_mode
+      - vcn_compartment_ocid
+      - vcn_ocid
+      - subnet_ocid
+      - vcn_cidr
+      - private_subnet_cidr
+      - enable_bastion_ssh
+      - bastion_ssh_source_cidr
+      - operator_ssh_public_key
+  - title: Private HTTPS
+    variables:
+      - portal_hostname
+      - approved_https_cidrs
+      - bastion_client_cidrs
+      - acme_email
+      - dns_compartment_ocid
+      - private_dns_zone_ocid
+      - acme_dns_resolver
+  - title: Private assets and licensing
+    variables:
+      - object_storage_namespace
+      - artifact_bucket
+      - artifact_manifest_json
+      - results_bucket
+      - vault_secret_ocid
+  - title: HG002 input location
+    variables:
+      - data_source
+      - input_bucket
+      - input_prefix
+      - fss_export
+      - fastq1
+      - fastq2
+      - reference_archive
+
+variables:
+  region:
+    type: oci:identity:region:name
+    title: Deployment region
+    description: Confirm this matches the region in the OCI Console header. The availability domain, network, and image pickers use the Console region.
+    required: true
+  compartment_ocid:
+    type: oci:identity:compartment:id
+    title: Workload compartment
+    description: Choose where the stack will create the VM and its work volume.
+    required: true
+  availability_domain:
+    type: oci:identity:availabilitydomain:name
+    title: Availability domain
+    description: Choose an availability domain in the current OCI Console region after selecting the workload compartment.
+    required: true
+    dependsOn:
+      compartmentId: ${compartment_ocid}
+  bootstrap_identity_mode:
+    type: enum
+    title: Instance principal matching rule
+    description: Before Apply, prepare the dynamic group and the scoped IAM policies in the deployment guide. Choose compartment for a dedicated workload compartment. Choose tag if the dynamic group matches a defined tag in a shared compartment. The stack sets that tag at launch.
+    enum:
+      - compartment
+      - tag
+    default: compartment
+    required: true
+  bootstrap_tag_namespace:
+    type: string
+    title: Bootstrap tag namespace
+    description: Enter the existing defined tag namespace from the dynamic group's matching rule.
+    required: true
+    visible:
+      eq:
+        - ${bootstrap_identity_mode}
+        - tag
+  bootstrap_tag_key:
+    type: string
+    title: Bootstrap tag key
+    description: Enter the exact defined tag key from the dynamic group's matching rule.
+    required: true
+    visible:
+      eq:
+        - ${bootstrap_identity_mode}
+        - tag
+  bootstrap_tag_value:
+    type: string
+    title: Bootstrap tag value
+    description: Enter the exact defined tag value from the dynamic group's matching rule.
+    required: true
+    visible:
+      eq:
+        - ${bootstrap_identity_mode}
+        - tag
+  network_mode:
+    type: enum
+    title: VCN setup
+    description: Choose existing to select a VCN and private subnet. Choose create for a new VCN, private subnet and OCI Bastion.
+    enum:
+      - existing
+      - create
+    default: existing
+    required: true
+  vcn_compartment_ocid:
+    type: oci:identity:compartment:id
+    title: Network compartment
+    description: Select the compartment that contains the VCN and private subnet.
+    required: true
+    visible:
+      eq:
+        - ${network_mode}
+        - existing
+  vcn_ocid:
+    type: oci:core:vcn:id
+    title: Existing VCN
+    required: true
+    dependsOn:
+      compartmentId: ${vcn_compartment_ocid}
+    visible:
+      eq:
+        - ${network_mode}
+        - existing
+  subnet_compartment_ocid:
+    type: string
+    visible: false
+  subnet_ocid:
+    type: oci:core:subnet:id
+    title: Existing private subnet
+    description: Select a private subnet in the selected VCN and network compartment.
+    required: true
+    dependsOn:
+      compartmentId: ${vcn_compartment_ocid}
+      vcnId: ${vcn_ocid}
+      hidePublicSubnet: true
+    visible:
+      eq:
+        - ${network_mode}
+        - existing
+  vcn_cidr:
+    type: string
+    title: New VCN IPv4 CIDR
+    description: Use an address range that does not overlap your other networks.
+    default: 10.90.0.0/16
+    required: true
+    visible:
+      eq:
+        - ${network_mode}
+        - create
+  private_subnet_cidr:
+    type: string
+    title: New private subnet IPv4 CIDR
+    description: Use a subnet address range inside the new VCN address range.
+    default: 10.90.1.0/24
+    required: true
+    visible:
+      eq:
+        - ${network_mode}
+        - create
+  image_ocid:
+    type: oci:core:image:id
+    title: Oracle Linux 8 image (optional)
+    description: Leave blank to use a compatible Oracle Linux 8.10 platform image. Select a specific compatible Oracle Linux 8.8 or newer x86 image when you need a fixed image build.
+    dependsOn:
+      compartmentId: ${compartment_ocid}
+      operatingSystem: Oracle Linux
+      operatingSystemVersion: "8"
+      shape: ${shape}
+  shape:
+    type: enum
+    title: Compute shape
+    enum:
+      - VM.Standard.E3.Flex
+      - VM.Standard.E4.Flex
+      - VM.Standard.E5.Flex
+      - VM.Standard.E6.Flex
+      - VM.Standard.E6.Ax.Flex
+    default: VM.Standard.E5.Flex
+  ocpus:
+    type: integer
+    title: OCPUs
+    default: 32
+  memory_gb:
+    type: integer
+    title: RAM allocation in GB
+    default: 256
+  work_volume_size_gb:
+    type: integer
+    title: Work volume size in GB
+    description: The attached Block Volume holds staged reads, the unpacked reference, scratch files, and run outputs.
+    default: 1024
+  work_volume_vpus_per_gb:
+    type: integer
+    title: Work volume VPU per GB
+    description: Sets the Block Volume performance tier for input staging and analysis I/O.
+    default: 60
+  enable_bastion_ssh:
+    type: boolean
+    title: Allow private administrator SSH through Bastion
+    description: Allow TCP 22 from the Bastion private endpoint for first-boot diagnostics. Supply an administrator public key below. If you reuse a Bastion, its subnet must also allow outbound TCP 22 to the VM.
+    default: false
+  bastion_ssh_source_cidr:
+    type: string
+    title: Existing Bastion private endpoint IPv4 CIDR
+    description: Enter the private endpoint IPv4 shown on the active Bastion followed by /32.
+    required: true
+    visible:
+      and:
+        - ${enable_bastion_ssh}
+        - eq:
+            - ${network_mode}
+            - existing
+    pattern: '^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/32$'
+  operator_ssh_public_key:
+    type: oci:core:ssh:publickey
+    title: Administrator SSH public key
+    description: Upload a .pub file or paste one OpenSSH public key. This is required when you enable private administrator SSH through Bastion.
+    required: false
+    additionalProps:
+      allowMultiple: false
+    pattern: '^(?:(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))[ \t]+[A-Za-z0-9+/]+={0,2}([ \t]+[^\r\n]+)?)?$'
+  instance_defined_tags:
+    type: map
+    valueType: tag_value
+    required: false
+    visible: false
+  tag_value:
+    type: string
+    visible: false
+  portal_hostname:
+    type: string
+    title: Portal hostname
+    description: Enter the hostname users will open in their browser and that Let's Encrypt will put on the HTTPS certificate.
+    required: true
+  approved_https_cidrs:
+    type: list
+    valueType: source_cidr
+    title: Approved IPv4 HTTPS source ranges
+    description: |-
+      Controls which sources can reach the DRAGEN portal on TCP port 443.
+      For Bastion access, open the active Bastion's details and copy its Private endpoint IP address. Add /32 to that address, for example 10.90.1.10/32.
+      For direct private access, use the office or VPN source range the VM sees. Enter one IPv4 CIDR per row with a /8 to /32 prefix.
+      The CIDR block allowlist on the Bastion itself uses the client public egress IP or range.
+    required: true
+    visible:
+      eq:
+        - ${network_mode}
+        - existing
+  bastion_client_cidrs:
+    type: list
+    valueType: source_cidr
+    title: Approved Bastion client IPv4 ranges
+    description: Enter one approved client egress IPv4 CIDR per row with a /8 to /32 prefix. Use a /32 for one known public egress IP.
+    required: true
+    visible:
+      eq:
+        - ${network_mode}
+        - create
+  source_cidr:
+    type: string
+    visible: false
+    pattern: '^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])[.]){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(?:[89]|[12][0-9]|3[0-2])$'
+  acme_email:
+    type: string
+    title: Let's Encrypt operator email
+    required: true
+  dns_compartment_ocid:
+    type: oci:identity:compartment:id
+    title: OCI public DNS zone compartment
+    description: Choose the compartment containing the authoritative public DNS zone for the hostname. Let's Encrypt checks a TXT record there to validate the certificate request.
+    required: true
+  private_dns_zone_ocid:
+    type: string
+    title: Optional existing private DNS zone OCID
+    description: Supply a private DNS zone if you want the stack to create an A record pointing the hostname to the VM's private IP.
+  acme_dns_resolver:
+    type: string
+    title: Public-view DNS resolver
+    default: "1.1.1.1:53"
+  object_storage_namespace:
+    type: string
+    title: Object Storage namespace
+    description: Enter your tenancy's Object Storage namespace. The VM uses it to locate the artifact, input, and results buckets by name.
+    required: true
+  artifact_bucket:
+    type: string
+    title: Private deployment artifact bucket
+    description: Enter the name of an existing private bucket containing the portal bundle, both Illumina RPMs, and the Caddy and lego binaries. The VM downloads these files during first boot.
+    required: true
+  artifact_manifest_json:
+    type: text
+    title: Deployment artifact manifest JSON
+    description: |-
+      Keep all five entries. Enter each exact bucket object name, including its prefix.
+      portal uses the digest in portal.tar.gz.sha256 from the quickstart release.
+      dragen_rpm and reports_rpm use the SHA-256 of each Illumina RPM you upload.
+      caddy and lego use the SHA-256 of each extracted Linux amd64 executable. Verify the release archives before extracting.
+      Run sha256sum filename on Linux or shasum -a 256 filename on macOS. Paste the 64-character digest from the first column.
+    required: true
+    multiline: true
+    default: |-
+      {
+        "portal": {
+          "object": "portal.tar.gz",
+          "sha256": "<64-character SHA-256 digest>"
+        },
+        "dragen_rpm": {
+          "object": "dragen-4.6.2-el8.x86_64.rpm",
+          "sha256": "<64-character SHA-256 digest>"
+        },
+        "reports_rpm": {
+          "object": "dragen-reports-4.5.4.x86_64.rpm",
+          "sha256": "<64-character SHA-256 digest>"
+        },
+        "caddy": {
+          "object": "bin/caddy-linux-amd64",
+          "sha256": "<64-character SHA-256 digest>"
+        },
+        "lego": {
+          "object": "bin/lego-linux-amd64",
+          "sha256": "<64-character SHA-256 digest>"
+        }
+      }
+  results_bucket:
+    type: string
+    title: Private results bucket
+    description: Enter the name of a separate existing private bucket for the native HTML reports and downloadable QC packages.
+    required: true
+  vault_secret_ocid:
+    type: string
+    title: Existing license Vault secret OCID
+    description: Enter the OCID of the Vault secret that holds your Illumina API key. The worker retrieves the key when it runs the licensed workflow.
+    required: true
+  data_source:
+    type: enum
+    title: Input source
+    description: Use Object Storage with a new VCN. File Storage needs an existing network with access to the NFS mount target.
+    enum:
+      - object
+      - fss
+    default: object
+  input_bucket:
+    type: string
+    title: Private input bucket
+    description: Enter the name of the private bucket containing both pinned HG002 FASTQs and the hg38 reference archive.
+    visible:
+      eq:
+        - ${data_source}
+        - object
+  input_prefix:
+    type: string
+    title: Optional input object prefix
+    description: Enter the shared path prefix for the three input objects. Leave blank if they are at the root of the bucket.
+    visible:
+      eq:
+        - ${data_source}
+        - object
+  fss_export:
+    type: string
+    title: Existing FSS NFS export
+    description: Enter the File Storage mount target and export path. The VM mounts the export read-only and stages the inputs to Block Volume.
+    visible:
+      eq:
+        - ${data_source}
+        - fss
+  fastq1:
+    type: string
+    title: R1 object or relative path
+    default: HG002.novaseq.pcr-free.35x.R1.fastq.gz
+  fastq2:
+    type: string
+    title: R2 object or relative path
+    default: HG002.novaseq.pcr-free.35x.R2.fastq.gz
+  reference_archive:
+    type: string
+    title: hg38 reference archive object or relative path
+    default: hg38-alt_masked.cnv.graph.hla.methyl_cg.rna-12-r6.0-1.tar.gz
+
+outputs:
+  portal_url:
+    type: link
+    title: Open the private DRAGEN portal
+    displayText: Open the private DRAGEN portal
+  portal_private_ip:
+    type: copyableString
+    title: Portal private IPv4 address
+  portal_vcn_ocid:
+    type: copyableString
+    title: Portal VCN OCID
+  portal_subnet_ocid:
+    type: copyableString
+    title: Portal private subnet OCID
+  portal_image_ocid:
+    type: copyableString
+    title: Portal boot image OCID
+  portal_bastion_ocid:
+    type: copyableString
+    title: Stack-created Bastion OCID

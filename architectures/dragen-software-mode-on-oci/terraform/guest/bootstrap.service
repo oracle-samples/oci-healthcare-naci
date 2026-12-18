@@ -1,0 +1,18 @@
+[Unit]
+Description=Prepare the DRAGEN portal and verify first-boot readiness
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/dragen-portal-bootstrap/ready
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dragen-portal-bootstrap
+RemainAfterExit=yes
+TimeoutStartSec=120min
+StateDirectory=dragen-portal-bootstrap
+StateDirectoryMode=0755
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+{
+    admin off
+    auto_https disable_redirects
+}
+
+https://${hostname} {
+    tls /etc/dragen-portal/tls/certificate.pem /etc/dragen-portal/tls/private-key.pem
+    @unapproved not remote_ip ${cidrs}
+    route {
+        respond @unapproved "This portal is available from an approved network." 403
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+        }
+    }
+}

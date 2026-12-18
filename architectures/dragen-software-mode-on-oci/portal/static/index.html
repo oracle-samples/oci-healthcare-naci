@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DRAGEN Software-Mode on OCI</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="masthead-brand">
+        <span class="cloud-name">Oracle Cloud Infrastructure</span>
+        <a class="wordmark" href="/">DRAGEN Software-Mode on OCI</a>
+      </div>
+      <span id="deployment-mode" class="deployment-mode" hidden></span>
+    </div>
+  </header>
+
+  <main id="main" class="workspace" tabindex="-1">
+    <div class="workspace-intro">
+      <div>
+        <h1>Analysis workspace</h1>
+        <p>Configure a DRAGEN run, track progress, and retrieve results.</p>
+      </div>
+      <div id="thread-availability" class="workspace-context" hidden>
+        <strong>Analysis threads</strong>
+        <span id="thread-range"></span>
+      </div>
+    </div>
+    <div id="connection-error" class="notice notice-error" hidden>
+      <span id="connection-message" role="alert"></span>
+      <button id="reload-workspace" type="button" class="button button-secondary">Retry</button>
+    </div>
+
+    <div class="workspace-columns">
+      <section id="new-run" class="panel setup-panel" aria-labelledby="setup-heading">
+        <div class="panel-header">
+          <h2 id="setup-heading">New run</h2>
+        </div>
+        <form id="run-form" class="run-form">
+          <div class="form-field">
+            <label for="dataset">
+              <span>Sample data</span>
+              <select id="dataset" name="dataset_id" aria-describedby="dataset-description" required disabled>
+                <option value="">Loading samples…</option>
+              </select>
+            </label>
+            <p id="dataset-description" class="field-note" hidden></p>
+          </div>
+          <div class="form-field">
+            <label for="workflow">
+              <span>Workflow</span>
+              <input id="workflow" type="text" value="Loading workflow…" aria-describedby="workflow-description" readonly>
+            </label>
+            <p id="workflow-description" class="field-note" hidden></p>
+          </div>
+          <div class="run-fields">
+            <label for="run-label">
+              <span>Run label <span class="muted">(optional)</span></span>
+              <input id="run-label" name="label" type="text" maxlength="80" placeholder="e.g., HG002 baseline" autocomplete="off" disabled>
+            </label>
+            <label for="threads">
+              <span>Threads</span>
+              <input id="threads" name="threads" type="number" min="1" step="1" inputmode="numeric" required disabled>
+            </label>
+          </div>
+
+          <div class="submit-area">
+            <p id="demo-note" class="field-note" hidden>Demo runs use simulated logs and reports.</p>
+            <label id="credit-confirmation" class="check-label" hidden>
+              <input id="confirm" name="confirm" type="checkbox" disabled>
+              <span>I authorize this run to use Illumina BioInsight Credits.</span>
+            </label>
+            <button id="start-run" class="button button-primary" type="submit" disabled>Start run</button>
+            <p id="form-feedback" role="status" class="form-feedback" hidden></p>
+          </div>
+        </form>
+      </section>
+
+      <section id="activity" class="panel activity-panel" aria-labelledby="activity-heading">
+        <div class="panel-header">
+          <h2 id="activity-heading">Run activity</h2>
+          <span id="run-status" class="status" hidden></span>
+        </div>
+        <div class="activity-body">
+          <div id="run-details" class="run-details" hidden>
+            <div class="run-detail">
+              <span class="detail-label">Selected run</span>
+              <strong id="selected-run-label"></strong>
+            </div>
+            <div class="run-detail">
+              <span class="detail-label">Current stage</span>
+              <strong id="selected-run-stage" aria-live="polite"></strong>
+            </div>
+            <div class="run-detail run-detail-elapsed">
+              <span class="detail-label">Elapsed</span>
+              <strong id="selected-run-elapsed">—</strong>
+            </div>
+          </div>
+          <div class="console">
+            <div class="console-header">
+              <h3 id="console-label">Run logs</h3>
+              <button id="follow-log" type="button" class="follow-button" aria-pressed="true" hidden>Follow log</button>
+            </div>
+            <pre id="log-output" tabindex="0" aria-labelledby="console-label">Start an analysis or select a run in the history.</pre>
+          </div>
+          <div id="run-result" class="results-panel" hidden>
+            <div class="result-copy">
+              <h3 id="result-heading">Results ready</h3>
+              <p id="run-summary" class="summary-message" hidden></p>
+            </div>
+            <div id="run-downloads" class="download-links" hidden>
+              <a id="download-report" class="button button-secondary" target="_blank" rel="noopener noreferrer" hidden>Open report</a>
+              <a id="download-package" class="button button-secondary" hidden>Download results ZIP</a>
+            </div>
+          </div>
+          <p id="stream-notice" class="field-note" role="status" hidden></p>
+          <p id="run-error" class="notice notice-error" role="status" hidden></p>
+        </div>
+      </section>
+    </div>
+
+    <section id="history" class="panel history-panel" aria-labelledby="history-heading">
+      <div class="panel-header">
+        <h2 id="history-heading">Run history</h2>
+        <span id="history-count" class="muted" hidden></span>
+      </div>
+      <div class="history-inner">
+        <p id="history-empty" class="history-empty">Loading run history…</p>
+        <div id="history-table-container" class="history-table-container" tabindex="0" role="region" aria-labelledby="history-heading" hidden>
+          <table role="table" aria-label="Run history">
+            <thead>
+              <tr role="row">
+                <th role="columnheader" scope="col">Run</th>
+                <th role="columnheader" scope="col">Sample</th>
+                <th role="columnheader" scope="col">Workflow</th>
+                <th role="columnheader" scope="col">Submitted</th>
+                <th role="columnheader" scope="col">Duration</th>
+                <th role="columnheader" scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="history-rows" role="rowgroup"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
