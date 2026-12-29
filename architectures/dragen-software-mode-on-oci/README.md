@@ -1,6 +1,6 @@
 # DRAGEN Software-Mode on OCI
 
-An OCI Health and Life Sciences Solutions Engineering quickstart for evaluating Illumina DRAGEN secondary analysis on Oracle Cloud Infrastructure. Choose a compatible OCI Flex shape, deploy a private CPU-based VM, run the 35× HG002 germline workflow, and review the native DRAGEN report.
+An OCI Health and Life Sciences Solutions Engineering quickstart for evaluating Illumina DRAGEN secondary analysis on Oracle Cloud Infrastructure. Deploy a compatible x86 CPU shape, run the 35× HG002 germline workflow, and review the native DRAGEN report.
 
 [![Deploy to Oracle Cloud](https://oci-resourcemanager-plugin.plugins.oci.oraclecloud.com/latest/deploy-to-oracle-cloud.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https%3A%2F%2Fgithub.com%2Foracle-samples%2Foci-healthcare-naci%2Fraw%2Fmain%2Farchitectures%2Fdragen-software-mode-on-oci%2Freleases%2Fv0.3.0%2Fresource-manager-stack.zip)
 
